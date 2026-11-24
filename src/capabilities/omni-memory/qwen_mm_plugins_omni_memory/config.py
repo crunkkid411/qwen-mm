@@ -16,6 +16,7 @@ from shared.env import _CONFIG_DEFAULTS, get_env
 from shared.env import get_bool_env as get_bool_env
 from shared.env import get_float_env as get_float_env
 from shared.env import get_int_env as get_int_env
+from shared.env import wake_local_server as wake_local_server
 
 # ══════════════════ IDENTICAL IN env_config.py BELOW THIS LINE ══════════════════
 

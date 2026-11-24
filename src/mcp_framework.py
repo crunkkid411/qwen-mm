@@ -461,6 +461,8 @@ def run_main(import_name: str) -> None:
 
     Reads config off the package: required __version__, SPECS; optional SYSTEM_DEPS (+
     SYSTEM_DEPS_NOTE), check_system() override, on_start(), transport, USAGE_NOTE."""
+    import shared.env  # noqa: F401 — loading it applies QWEN_MM_FFMPEG_DIR before any tool module runs
+
     pkg = importlib.import_module(import_name)
     argv = sys.argv[1:]
     entry = import_name.replace("_", "-")

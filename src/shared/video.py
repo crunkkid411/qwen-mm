@@ -112,25 +112,21 @@ def get_video_info(video_path: str) -> dict:
     the extracted frames actually see. Use ``probe_media`` / ``media_info`` for the stored geometry.
     """
     timeout = get_int_env("QWEN_MM_FFMPEG_TIMEOUT")
-    result = subprocess.run(
-        [
-            find_tool("ffprobe"),
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "stream=width,height,duration,r_frame_rate,nb_frames:stream_tags=rotate:stream_side_data=rotation",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "json",
-            video_path,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+
+    def _probe(entries: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [find_tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", entries,
+             "-show_entries", "format=duration", "-of", "json", video_path],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+
+    base = "stream=width,height,duration,r_frame_rate,nb_frames:stream_tags=rotate"
+    result = _probe(base + ":stream_side_data=rotation")
+    if result.returncode != 0 and "stream_side_data" in result.stderr:
+        # Older ffprobe (4.x, e.g. Anaconda's) has no stream_side_data section; the legacy rotate tag still works.
+        result = _probe(base)
     if result.returncode != 0:
         raise RuntimeError(f"ffprobe failed: {result.stderr.strip() or 'unknown error'}")
     probe = json.loads(result.stdout)

@@ -36,7 +36,7 @@ from urllib.parse import urlsplit
 
 from shared.api_openai import _origin, b64_len, expand_video_frames, is_model_url, resolve_openai_endpoint
 from shared.dashscope_upload import OSS_RESOLVE_HEADER, contains_temporary_oss_url
-from shared.env import ConfigurationError, get_bool_env, get_env, get_int_env
+from shared.env import ConfigurationError, get_bool_env, get_env, get_int_env, wake_local_server
 
 log = logging.getLogger(__name__)
 
@@ -389,6 +389,7 @@ def call_omni(
             isinstance(e, openai.APIStatusError) and getattr(e, "status_code", None) in _RETRYABLE_STATUS
         )
 
+    wake_local_server(base_url)
     client = OpenAI(api_key=api_key, base_url=base_url, timeout=get_int_env("QWEN_MM_CHAT_TIMEOUT"))
 
     def _once() -> tuple[str, Any]:

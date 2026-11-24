@@ -52,6 +52,7 @@ RESIDENT_ENTITY_CAP = 40  # over cap, people with low frequency×recency are evi
 def get_client():
     """Client for the CHAT / omni model (endpoint per config.chat_config())."""
     base, _, key = config.chat_config()
+    config.wake_local_server(base)
     return OpenAI(api_key=key, base_url=base)
 
 
@@ -77,6 +78,7 @@ def get_embed_client():
     base, _, key = config.embed_config()
     if not key:
         return None
+    config.wake_local_server(base)
     return OpenAI(api_key=key, base_url=base)
 
 

@@ -99,6 +99,10 @@ come from [`CONFIG_FIELDS`](../../src/shared/env.py); `—` means unset or disab
 | `QWEN_MM_API_OMNI_MODEL` | qwen3.8-omni-flash | default Omni model for audio/video understanding tools, omni-memory, and Omni ChatCut |
 | `QWEN_MM_OMNI_BASE_URL` | — | OpenAI-compatible endpoint for Omni (audio + video) calls: any provider or local server; unset uses DASHSCOPE_BASE_URL |
 | `QWEN_MM_OMNI_API_KEY` | — | API key for QWEN_MM_OMNI_BASE_URL; unset uses the host's own key variable, or none for local servers *(secret)* |
+| `QWEN_MM_LOCAL_START` | — | Command that starts a model server on this PC when a localhost endpoint does not answer; {port} is replaced by the endpoint's port |
+| `QWEN_MM_FFMPEG_DIR` | — | Folder holding the ffmpeg/ffprobe to use; put first on PATH when a server starts (an older ffmpeg earlier on PATH breaks -fps_mode and stream_side_data) |
+| `QWEN_MM_VL_BASE_URL` | — | OpenAI-compatible endpoint for the image tools (vision_chat, OCR, grounding) only: any provider or local server; unset uses DASHSCOPE_BASE_URL, which also steers the generation services |
+| `QWEN_MM_VL_API_KEY` | — | API key for QWEN_MM_VL_BASE_URL; unset uses the host's own key variable, or none for local servers *(secret)* |
 | `QWEN_MM_OMNI_PROTOCOL` | auto | Omni request format (auto: DashScope format on DashScope hosts, standard OpenAI format elsewhere) |
 | `QWEN_MM_OMNI_VIDEO_INPUT` | video | video sends local video files; frames sends sampled frames + the audio track, for servers without video input |
 | `SAM3_SERVER_URL` | — | segmentation SAM3 server URL |

@@ -110,6 +110,35 @@ CONFIG_FIELDS = {
                 repr=False,
             ),
         ),
+        "QWEN_MM_LOCAL_START": (
+            str | None,
+            Field(
+                default=None,
+                description="Command that starts a model server on this PC when a localhost endpoint does not answer; {port} is replaced by the endpoint's port",
+            ),
+        ),
+        "QWEN_MM_FFMPEG_DIR": (
+            str | None,
+            Field(
+                default=None,
+                description="Folder holding the ffmpeg/ffprobe to use; put first on PATH when a server starts (an older ffmpeg earlier on PATH breaks -fps_mode and stream_side_data)",
+            ),
+        ),
+        "QWEN_MM_VL_BASE_URL": (
+            str | None,
+            Field(
+                default=None,
+                description="OpenAI-compatible endpoint for the image tools (vision_chat, OCR, grounding) only: any provider or local server; unset uses DASHSCOPE_BASE_URL, which also steers the generation services",
+            ),
+        ),
+        "QWEN_MM_VL_API_KEY": (
+            str | None,
+            Field(
+                default=None,
+                description="API key for QWEN_MM_VL_BASE_URL; unset uses the host's own key variable, or none for local servers",
+                repr=False,
+            ),
+        ),
         "QWEN_MM_OMNI_PROTOCOL": (
             OmniProtocol,
             Field(
@@ -401,6 +430,73 @@ def _config(*, refresh: bool = False) -> dict[str, str]:
             "Cannot read configuration: expected a readable UTF-8 config file. "
             "Check QWEN_MM_CONFIG / QWEN_MM_CONFIG_DIR, file permissions and encoding, then retry the call."
         ) from None
+
+
+def prefer_ffmpeg_dir() -> None:
+    """Put QWEN_MM_FFMPEG_DIR first on PATH (once per process; runs when this module loads).
+
+    A PC can carry an old ffmpeg earlier on PATH (Anaconda ships 4.x, which lacks -fps_mode and
+    stream_side_data). Servers and the standalone build scripts both load this reader, so every
+    ffmpeg/ffprobe they start uses the chosen build. Unset or missing folder: PATH is left alone."""
+    try:
+        folder = get_env("QWEN_MM_FFMPEG_DIR")
+    except Exception:  # noqa: BLE001 — a malformed config must not stop the import; the call reports it
+        return
+    path = os.environ.get("PATH", "")
+    if folder and os.path.isdir(folder) and not path.startswith(folder + os.pathsep):
+        os.environ["PATH"] = folder + os.pathsep + path
+
+
+prefer_ffmpeg_dir()
+
+_wake_lock = __import__("threading").Lock()
+
+
+def wake_local_server(base_url: str | None) -> None:
+    """Start a model server on this PC before a call, when QWEN_MM_LOCAL_START says how.
+
+    Only for localhost addresses, and only when the server's /health does not answer. The command
+    may contain {port}; it is run once, then this waits up to 120 s for /health. Servers that shut
+    themselves down when idle (llama-server --sleep-idle-seconds behind a launcher) therefore come
+    back by themselves instead of every call failing. No setting, a remote address, or a server
+    already up: nothing happens.
+    """
+    import subprocess
+    import time
+    import urllib.request
+    from urllib.parse import urlsplit
+
+    command = get_env("QWEN_MM_LOCAL_START")
+    if not command or not base_url:
+        return
+    parts = urlsplit(base_url)
+    if parts.hostname not in ("127.0.0.1", "localhost", "::1") or not parts.port:
+        return
+    health = f"{parts.scheme}://{parts.netloc}/health"
+
+    def up() -> bool:
+        try:
+            with urllib.request.urlopen(health, timeout=2) as r:
+                return r.status == 200
+        except Exception:  # noqa: BLE001 — refused, timeout, 503 while loading: all mean "not ready"
+            return False
+
+    # ponytail: one lock per process; two processes may both run the command, so the command must
+    # itself skip a server that is already starting (start-local-models.ps1 checks /health first).
+    with _wake_lock:
+        if up():
+            return
+        line = command.replace("{port}", str(parts.port))  # the user's own config file, not request data
+        # No shell: Windows takes the command line as one string, POSIX needs it split.
+        args = line if os.name == "nt" else __import__("shlex").split(line)
+        # Popen, not run: a launcher that leaves the server running in the background would keep an
+        # output pipe (and run()) waiting forever. No pipes; readiness is judged by /health below.
+        subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + 120
+        while not up():
+            if time.monotonic() > deadline:
+                return  # the call itself then reports the connection error
+            time.sleep(0.5)
 
 
 # END STANDALONE ENV READER

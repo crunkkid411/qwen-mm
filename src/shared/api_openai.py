@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from shared.env import DEFAULT_VL_MODEL, ConfigurationError, get_env, get_int_env
+from shared.env import DEFAULT_VL_MODEL, ConfigurationError, get_env, get_int_env, wake_local_server
 
 if TYPE_CHECKING:
     from PIL.Image import Image
@@ -87,12 +87,17 @@ def _origin(url: str) -> tuple[str, str, int | None] | None:
 def resolve_openai_endpoint(arguments: dict[str, Any]) -> tuple[str, str]:
     """Resolve (base_url, api_key) for an OpenAI-compatible call.
 
-    URL precedence: explicit argument → DASHSCOPE_BASE_URL → default. An explicit
-    api_key wins; otherwise use the host's API key environment variable, then
-    DASHSCOPE_API_KEY if the URL has the same origin as DASHSCOPE_BASE_URL, then "EMPTY".
+    URL precedence: explicit argument → QWEN_MM_VL_BASE_URL → DASHSCOPE_BASE_URL → default.
+    QWEN_MM_VL_BASE_URL moves only these OpenAI-compatible calls (a local server, another provider)
+    and leaves DASHSCOPE_BASE_URL to the generation services. An explicit api_key wins; then
+    QWEN_MM_VL_API_KEY for the QWEN_MM_VL_BASE_URL endpoint; then the host's API key environment
+    variable, then DASHSCOPE_API_KEY if the URL has the same origin as DASHSCOPE_BASE_URL, then "EMPTY".
     """
     configured = get_env("DASHSCOPE_BASE_URL")
-    base_url = arguments.get("base_url") or configured
+    vl_url = get_env("QWEN_MM_VL_BASE_URL")
+    base_url = arguments.get("base_url") or vl_url or configured
+    if not arguments.get("api_key") and vl_url and base_url == vl_url and (vl_key := get_env("QWEN_MM_VL_API_KEY")):
+        return base_url, vl_key
     key_env = _API_KEY_ENV_BY_HOST.get(urlsplit(base_url).hostname or "")
     api_key = arguments.get("api_key") or (get_env(key_env) if key_env else None)
     if not api_key and (origin := _origin(base_url)) and origin == _origin(configured):
@@ -321,6 +326,7 @@ def call_openai_chat(
 
     if contains_temporary_oss_url(kwargs.get("messages")):
         kwargs["extra_headers"] = {**OSS_RESOLVE_HEADER, **(kwargs.get("extra_headers") or {})}
+    wake_local_server(base_url)
     client = OpenAI(api_key=api_key, base_url=base_url, timeout=get_int_env("QWEN_MM_CHAT_TIMEOUT"))
 
     def _create(hints: dict[str, Any] | None) -> Any:

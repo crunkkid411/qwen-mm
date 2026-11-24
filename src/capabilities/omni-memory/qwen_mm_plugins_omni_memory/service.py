@@ -116,6 +116,8 @@ def embed_client():
         if cached is not None and cached[1] is not None:
             cached[1].close()
         cached = _tl.embed = (settings, client)
+    if cached[1] is not None:
+        config.wake_local_server(settings[0])  # the cached client outlives an idle local server
     return cached[1]
 
 
